@@ -1,0 +1,50 @@
+fn emit(data: &[u8])
+    uses io
+{
+    let mut i: usize = 0;
+    while i < data.len()
+        invariant i <= data.len()
+        decreases data.len() - i
+    {
+        print_uint(data[i] as u64);
+        print_str(" ");
+        i += 1;
+    }
+    println();
+}
+
+fn main() -> u8
+    uses io
+{
+    let mut sequence = [0u8; 256];
+    let mut i: usize = 0;
+    while i < sequence.len()
+        invariant i <= sequence.len()
+        decreases sequence.len() - i
+    {
+        sequence[i] = i as u8;
+        i += 1;
+    }
+    let empty = b"";
+    let key = [0xabu8; 64];
+    let tag = hmac::authenticate(&key, &sequence);
+    emit(&tag);
+    let empty_tag = hmac::authenticate(&empty, &empty);
+    emit(&empty_tag);
+    let salt = [0xbcu8; 65];
+    let prk = hkdf::extract(&salt, &sequence);
+    emit(&prk);
+    let mut output = [0u8; 65];
+    let expanded = hkdf::expand(&prk, &sequence, &mut output);
+    if !expanded {
+        return 1;
+    }
+    emit(&output);
+    let mut external = [0u8; 32];
+    let expanded_external = hkdf::expand(&salt, &empty, &mut external);
+    if !expanded_external {
+        return 2;
+    }
+    emit(&external);
+    0
+}

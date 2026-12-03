@@ -1,0 +1,16 @@
+[package]
+name = "kdf-reference"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "kdf-reference"
+path = "reference.rs"
+
+[dependencies]
+hkdf = "=0.13.0"
+hmac = "=0.13.0"
+sha2 = "=0.11.1"

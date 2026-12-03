@@ -1,0 +1,22 @@
+fn main() -> u8
+    uses io
+{
+    let prk = [0x11u8; 32];
+    let info = b"maximum";
+    let mut output = [0u8; 8160];
+    let expanded = hkdf::expand(&prk, &info, &mut output);
+    if !expanded {
+        return 1;
+    }
+    let mut i: usize = 0;
+    while i < output.len()
+        invariant i <= output.len()
+        decreases output.len() - i
+    {
+        print_uint(output[i] as u64);
+        print_str(" ");
+        i += 1;
+    }
+    println();
+    0
+}

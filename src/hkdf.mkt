@@ -1,0 +1,202 @@
+pub fn extract(salt: &[u8], ikm: &[u8]) -> [u8; 32] {
+    // Empty and 32 zero salt bytes give the same zero-padded HMAC key.
+    hmac::authenticate(&salt, &ikm)
+}
+
+pub fn expand(prk: &[u8], info: &[u8], output: &mut [u8]) -> bool {
+    if prk.len() < 32 || output.len() > 255 * 32 {
+        return false;
+    }
+    let mut previous = [0u8; 32];
+    let mut written: usize = 0;
+    while written < output.len()
+        invariant written <= output.len()
+        decreases output.len() - written
+    {
+        let counter = [((written / 32) + 1) as u8; 1];
+        let mut ctx = hmac::new(&prk);
+        if written > 0 {
+            hmac::update(&mut ctx, &previous);
+        }
+        hmac::update(&mut ctx, &info);
+        hmac::update(&mut ctx, &counter);
+        previous = hmac::finalize(&ctx);
+        let mut i: usize = 0;
+        while i < 32 && written < output.len()
+            invariant i <= 32 && written <= output.len()
+            decreases 32 - i
+        {
+            output[written] = previous[i];
+            i += 1;
+            written += 1;
+        }
+    }
+    true
+}
+
+pub fn derive(salt: &[u8], ikm: &[u8], info: &[u8], output: &mut [u8]) -> bool {
+    if output.len() > 255 * 32 {
+        return false;
+    }
+    let prk = extract(&salt, &ikm);
+    expand(&prk, &info, &mut output)
+}
+
+#[test]
+fn rfc5869_case_1_extract_and_partial_last_block() {
+    let salt = [0u8, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    let ikm = [0x0bu8; 22];
+    let info = [0xf0u8, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9];
+    let expected_prk: [u8; 32] = [
+        0x07,
+        0x77,
+        0x09,
+        0x36,
+        0x2c,
+        0x2e,
+        0x32,
+        0xdf,
+        0x0d,
+        0xdc,
+        0x3f,
+        0x0d,
+        0xc4,
+        0x7b,
+        0xba,
+        0x63,
+        0x90,
+        0xb6,
+        0xc7,
+        0x3b,
+        0xb5,
+        0x0f,
+        0x9c,
+        0x31,
+        0x22,
+        0xec,
+        0x84,
+        0x4a,
+        0xd7,
+        0xc2,
+        0xb3,
+        0xe5,
+    ];
+    let expected: [u8; 42] = [
+        0x3c,
+        0xb2,
+        0x5f,
+        0x25,
+        0xfa,
+        0xac,
+        0xd5,
+        0x7a,
+        0x90,
+        0x43,
+        0x4f,
+        0x64,
+        0xd0,
+        0x36,
+        0x2f,
+        0x2a,
+        0x2d,
+        0x2d,
+        0x0a,
+        0x90,
+        0xcf,
+        0x1a,
+        0x5a,
+        0x4c,
+        0x5d,
+        0xb0,
+        0x2d,
+        0x56,
+        0xec,
+        0xc4,
+        0xc5,
+        0xbf,
+        0x34,
+        0x00,
+        0x72,
+        0x08,
+        0xd5,
+        0xb8,
+        0x87,
+        0x18,
+        0x58,
+        0x65,
+    ];
+    let prk = extract(&salt, &ikm);
+    assert prk == expected_prk;
+    let mut out = [0u8; 42];
+    let ok = expand(&prk, &info, &mut out);
+    assert ok && out == expected;
+}
+
+#[test]
+fn rfc5869_case_3_empty_salt_and_info() {
+    let empty = b"";
+    let ikm = [0x0bu8; 22];
+    let expected: [u8; 42] = [
+        0x8d,
+        0xa4,
+        0xe7,
+        0x75,
+        0xa5,
+        0x63,
+        0xc1,
+        0x8f,
+        0x71,
+        0x5f,
+        0x80,
+        0x2a,
+        0x06,
+        0x3c,
+        0x5a,
+        0x31,
+        0xb8,
+        0xa1,
+        0x1f,
+        0x5c,
+        0x5e,
+        0xe1,
+        0x87,
+        0x9e,
+        0xc3,
+        0x45,
+        0x4e,
+        0x5f,
+        0x3c,
+        0x73,
+        0x8d,
+        0x2d,
+        0x9d,
+        0x20,
+        0x13,
+        0x95,
+        0xfa,
+        0xa4,
+        0xb6,
+        0x1a,
+        0x96,
+        0xc8,
+    ];
+    let mut out = [0u8; 42];
+    let ok = derive(&empty, &ikm, &empty, &mut out);
+    assert ok && out == expected;
+}
+
+#[test]
+fn lengths_and_refusal_are_atomic() {
+    let empty = b"";
+    let prk = [0u8; 32];
+    let short = [0u8; 31];
+    let mut zero = [0u8; 0];
+    let mut one = [73u8; 1];
+    let mut oversized = [73u8; 8161];
+    let ok = expand(&prk, &empty, &mut zero);
+    let bad_key = expand(&short, &empty, &mut one);
+    let too_large = expand(&prk, &empty, &mut oversized);
+    let too_large_derive = derive(&empty, &empty, &empty, &mut oversized);
+    assert ok && !bad_key && !too_large && !too_large_derive;
+    assert one == [73u8; 1] && oversized == [73u8; 8161];
+}

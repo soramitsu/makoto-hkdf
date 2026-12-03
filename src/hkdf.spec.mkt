@@ -1,0 +1,13 @@
+/// RFC 5869 Extract using HMAC-SHA-256. Pass an empty salt when absent.
+pub fn extract(salt: &[u8], ikm: &[u8]) -> [u8; 32];
+
+/// Expand a pseudorandom key into exactly output.len() bytes using info.
+/// A short key or oversized output is refused before any write.
+pub fn expand(prk: &[u8], info: &[u8], output: &mut [u8]) -> bool
+    ensures result == (prk.len() >= 32 && output.len() <= 8160)
+    ensures !result ==> output == old(output);
+
+/// Extract followed by Expand, including the empty-output case.
+pub fn derive(salt: &[u8], ikm: &[u8], info: &[u8], output: &mut [u8]) -> bool
+    ensures result == (output.len() <= 8160)
+    ensures !result ==> output == old(output);
